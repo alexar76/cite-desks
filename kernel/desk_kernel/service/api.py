@@ -75,11 +75,10 @@ def _locale(request: Request) -> str:
 
 
 def _i18n_cookie(response: JSONResponse, locale: str) -> JSONResponse:
-    # Cookie value is only an allowlisted locale code from pick_locale — never raw query text.
+    # Cookie value is a literal from the desk's locale table — never raw query/header text.
     claim = current_claim()
-    safe = locale if locale in set(claim.locales) else (
-        claim.default_locale if claim.default_locale in set(claim.locales) else claim.locales[0]
-    )
+    allowed = {code: code for code in claim.locales}
+    safe = allowed.get(locale) or allowed.get(claim.default_locale) or next(iter(allowed.values()))
     response.set_cookie(
         LANG_COOKIE,
         safe,
