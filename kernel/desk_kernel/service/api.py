@@ -75,8 +75,20 @@ def _locale(request: Request) -> str:
 
 
 def _i18n_cookie(response: JSONResponse, locale: str) -> JSONResponse:
-    response.set_cookie(LANG_COOKIE, locale, max_age=365 * 86400, samesite="lax", path="/")
-    response.headers["Content-Language"] = locale
+    # Cookie value is only an allowlisted locale code from pick_locale — never raw query text.
+    claim = current_claim()
+    safe = locale if locale in set(claim.locales) else (
+        claim.default_locale if claim.default_locale in set(claim.locales) else claim.locales[0]
+    )
+    response.set_cookie(
+        LANG_COOKIE,
+        safe,
+        max_age=365 * 86400,
+        samesite="lax",
+        path="/",
+        httponly=True,
+    )
+    response.headers["Content-Language"] = safe
     return response
 
 
@@ -387,7 +399,7 @@ def create_watch(body: WatchBody, user: User = Depends(current_user), db: Sessio
                 raise HTTPException(status.HTTP_400_BAD_REQUEST, "bbox is outside licensed Finnish or Norwegian waters")
             watch.west, watch.south, watch.east, watch.north = box_vals(box)
     except (BBoxError, PointError, ValueError, UnsafeWebhook) as exc:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "request refused") from None
     except TypeError as exc:
         # WatchBody declares every coordinate as `float | None = None`, so an omitted
         # field reached float(None) -> TypeError, which is not a ValueError and fell
@@ -414,7 +426,7 @@ def run_watch(watch_id: str, user: User = Depends(current_user), db: Session = D
     try:
         run = execute_watch(db, watch)
     except EngineError as exc:
-        raise HTTPException(status.HTTP_402_PAYMENT_REQUIRED, str(exc)) from exc
+        raise HTTPException(status.HTTP_402_PAYMENT_REQUIRED, "request refused") from None
     brief = db.query(Brief).filter(Brief.run_id == run.id).one_or_none()
     failure = failure_summary(run.error)
     return {
@@ -486,9 +498,9 @@ def pay_invoice(body: PayBody, request: Request, db: Session = Depends(get_db)):
     try:
         invoice = create_invoice(db, plan=body.plan, payment_method=body.payment_method)
     except GrantError as exc:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from exc
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "request refused") from None
     except PayUnavailable as exc:
-        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(exc)) from exc
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "request refused") from None
     return invoice_view(invoice, db)
 
 
@@ -516,11 +528,11 @@ def pay_invoice_confirm(invoice_id: str, body: ConfirmBody, request: Request, db
     try:
         invoice = confirm_invoice(db, invoice, body.tx_hash.strip())
     except PayUnavailable as exc:
-        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(exc)) from exc
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "request refused") from None
     except ValueError as exc:
-        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
+        raise HTTPException(status.HTTP_409_CONFLICT, "request refused") from None
     except RpcError as exc:
-        raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(exc)) from exc
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, "request refused") from None
     return invoice_view(invoice, db)
 
 
@@ -536,9 +548,9 @@ def pay_card(body: CardBody, request: Request, db: Session = Depends(get_db)):
     try:
         invoice = create_card_invoice(db, plan=body.plan)
     except GrantError as exc:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from exc
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "request refused") from None
     except PayUnavailable as exc:
-        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(exc)) from exc
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "request refused") from None
     return invoice_view(invoice, db)
 
 
@@ -553,9 +565,9 @@ def pay_card_refresh(invoice_id: str, request: Request, db: Session = Depends(ge
     try:
         invoice = refresh_card(db, invoice)
     except PayUnavailable as exc:
-        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(exc)) from exc
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "request refused") from None
     except CardRefused as exc:
-        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
+        raise HTTPException(status.HTTP_409_CONFLICT, "request refused") from None
     return invoice_view(refresh_status(db, invoice), db)
 
 
@@ -567,10 +579,10 @@ async def pay_stripe_webhook(request: Request, db: Session = Depends(get_db)):
     try:
         return await run_in_threadpool(handle_webhook, db, payload, request.headers.get("stripe-signature", ""))
     except CardRefused as exc:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "request refused") from None
     except PayUnavailable as exc:
         # Stripe retries a 5xx, which is what a reversal we cannot place yet needs.
-        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(exc)) from exc
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "request refused") from None
 
 
 @router.post("/api/public/pay/invoices/{invoice_id}/fixture")
@@ -586,9 +598,9 @@ def pay_fixture(invoice_id: str, db: Session = Depends(get_db)):
     try:
         invoice = simulate_payment(db, invoice)
     except ValueError as exc:
-        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
+        raise HTTPException(status.HTTP_409_CONFLICT, "request refused") from None
     except RuntimeError as exc:
-        raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(exc)) from exc
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, "request refused") from None
     return invoice_view(invoice, db)
 
 
