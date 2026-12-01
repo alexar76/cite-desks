@@ -84,8 +84,9 @@ def verify_receipt(
     try:
         public = Ed25519PublicKey.from_public_bytes(_strict_ed25519_key(base64.b64decode(key_b64)))
         signature = base64.b64decode(sig_b64)
-    except (ValueError, binascii.Error) as exc:
-        return {verified_key: False, "verify_error": f"malformed key or signature: {exc}"}
+    except (ValueError, binascii.Error):
+        # Never echo exception text into public brief payloads (CodeQL stack-trace-exposure).
+        return {verified_key: False, "verify_error": "malformed key or signature"}
     try:
         # ATLAS signs the canonical response body; digest is a separately checked
         # content address, not the signed message.
