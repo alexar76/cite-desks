@@ -199,7 +199,8 @@ def test_demo_desk_keeps_card_closed_even_with_keys(stripe) -> None:
             assert rail["card"] == {**rail["card"], "enabled": False, "closed_reason": DEMO_CHECKOUT_CLOSED}
             res = client.post("/api/public/pay/card", json={"plan": "solo"})
             assert res.status_code == 503
-            assert "demo mode" in res.json()["detail"]
+            # Public pay routes return a stable refusal, not the internal reason (CodeQL).
+            assert res.json()["detail"] == "request refused"
     finally:
         _clear()
     assert stripe.calls == []
@@ -378,7 +379,8 @@ def test_stripe_refusing_the_session_charges_nothing(client, stripe) -> None:
     stripe.refuse = True
     res = client.post("/api/public/pay/card", json={"plan": "solo"})
     assert res.status_code == 503
-    assert "nothing was charged" in res.json()["detail"]
+    # Public pay routes return a stable refusal, not the internal reason (CodeQL).
+    assert res.json()["detail"] == "request refused"
     db = SessionLocal()
     try:
         assert {row.status for row in db.query(BaseInvoice).filter(BaseInvoice.payment_method == "card_stripe")} == {"failed"}
