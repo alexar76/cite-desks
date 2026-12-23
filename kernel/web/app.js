@@ -491,6 +491,16 @@ async function route() {
 
 let landingPack = {};
 
+function setHeadTag(tag, key, name, attr, value) {
+  let node = document.head.querySelector(`${tag}[${key}="${name}"]`);
+  if (!node) {
+    node = document.createElement(tag);
+    node.setAttribute(key, name);
+    document.head.append(node);
+  }
+  node.setAttribute(attr, value);
+}
+
 async function boot() {
   const lang = new URLSearchParams(location.search).get("lang") || "";
   const i18n = await api("/api/public/i18n" + (lang ? `?lang=${encodeURIComponent(lang)}` : ""));
@@ -499,6 +509,12 @@ async function boot() {
   document.documentElement.lang = i18n.locale;
   document.documentElement.dataset.desk = status.desk_id;
   document.title = status.product;
+  // Each desk shares this page: name, description and canonical address come from the desk itself, so a search
+  // engine that renders the page indexes "Seamark Nordic Maritime Desk", not the shared "Cite desk" (2026-12-21).
+  setHeadTag("meta", "name", "description", "content", status.tagline || "");
+  setHeadTag("link", "rel", "canonical", "href", location.origin + location.pathname);
+  setHeadTag("meta", "property", "og:title", "content", status.product);
+  setHeadTag("meta", "property", "og:description", "content", status.tagline || "");
   $("brand-name").textContent = status.product.split(" ")[0];
   applyUi(i18n.ui);
   if (status.demo) {

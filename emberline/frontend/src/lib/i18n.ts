@@ -25,9 +25,6 @@ export function readLocale(): Locale {
   if (params === "es" || params === "fr" || params === "en") return params;
   const stored = readStored();
   if (stored === "es" || stored === "fr" || stored === "en") return stored;
-  const accept = (navigator.language || "en").toLowerCase();
-  if (accept.startsWith("es")) return "es";
-  if (accept.startsWith("fr")) return "fr";
   return "en";
 }
 

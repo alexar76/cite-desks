@@ -84,6 +84,16 @@ def test_seamark_refuses_non_nordic_bbox() -> None:
         assert ok.status_code == 200
 
 
+def test_robots_and_sitemap_name_the_public_origin_when_set(monkeypatch) -> None:
+    """The live desks are served at <desk>.modelmarket.dev; their brand domains do not resolve (2026-12-21)."""
+    monkeypatch.setenv("DESK_PUBLIC_ORIGIN", "https://plinth.modelmarket.dev/")
+    with _client_for("plinth") as client:
+        robots = client.get("/api/public/robots.txt").content
+        assert b"Sitemap: https://plinth.modelmarket.dev/sitemap.xml" in robots and b"plinthdesk.com" not in robots
+        sitemap = client.get("/api/public/sitemap.xml").content
+        assert b"<loc>https://plinth.modelmarket.dev/sample</loc>" in sitemap and b"plinthdesk.com" not in sitemap
+
+
 def test_plinth_named_site_and_citepack() -> None:
     with _client_for("plinth") as client:
         health = client.get("/api/public/health").json()

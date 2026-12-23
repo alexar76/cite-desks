@@ -289,12 +289,21 @@ def public_press(request: Request):
     return _i18n_cookie(JSONResponse(payload), locale)
 
 
+def _public_origin(claim) -> str:
+    """The address this desk is served at. DESK_PUBLIC_ORIGIN overrides the brand domain: on 2026-12-21 the live desks'
+    robots.txt and sitemap named seamarkdesk.com, tidelinedesk.com and solrecorddesk.com, which do not resolve, and
+    plinthdesk.com, which belongs to someone else, while the desks are served at <desk>.modelmarket.dev."""
+    import os
+
+    return (os.environ.get("DESK_PUBLIC_ORIGIN", "").strip() or claim.canonical_origin).rstrip("/")
+
+
 @router.get("/api/public/robots.txt")
 def robots() -> Response:
     claim = current_claim()
     body = (
         "User-agent: *\nAllow: /\n"
-        f"Sitemap: {claim.canonical_origin}/sitemap.xml\n"
+        f"Sitemap: {_public_origin(claim)}/sitemap.xml\n"
     )
     return Response(body, media_type="text/plain")
 
@@ -302,7 +311,7 @@ def robots() -> Response:
 @router.get("/api/public/sitemap.xml")
 def sitemap() -> Response:
     claim = current_claim()
-    origin = claim.canonical_origin.rstrip("/")
+    origin = _public_origin(claim)
     paths = ("/", "/sample", "/guide", "/press", "/legal", "/status", "/pay")
     urls = "".join(f"<url><loc>{origin}{path}</loc></url>" for path in paths)
     xml = (
